@@ -1,6 +1,6 @@
 [package]
 name = "wokio"
-version = "0.1.3"
+version = "0.1.4"
 description = "🕸️ Tokio API for the web — async tasks and timers on browsers, web workers and Node.js."
 keywords = ["tokio", "wasm", "web", "async", "browser"]
 categories = ["asynchronous", "wasm", "web-programming"]
