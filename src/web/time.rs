@@ -24,7 +24,23 @@ mod js {
         time::Duration,
     };
     use wasm_bindgen::{JsCast, prelude::*};
-    use web_sys::{Window, WorkerGlobalScope};
+
+    // The timer functions of the global scope, which every JavaScript runtime
+    // provides: browser windows, web workers and server-side runtimes such as
+    // Node.js alike. The handle they return is opaque, since it is a number in
+    // a browser but an object in Node.js.
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_name = setTimeout)]
+        fn set_timeout(handler: &Function, timeout: i32) -> JsValue;
+
+        #[wasm_bindgen(js_name = clearTimeout)]
+        fn clear_timeout(handle: &JsValue);
+
+        /// Returns the current value of `performance.now()` in milliseconds.
+        #[wasm_bindgen(js_namespace = performance, js_name = now)]
+        pub(super) fn performance_now() -> f64;
+    }
 
     /// Longest delay that can be passed to `setTimeout`, i.e. roughly 24.8 days.
     ///
@@ -66,9 +82,16 @@ mod js {
     struct JsSleepInner {
         /// Sleep duration that is not covered by the currently armed timer.
         remaining: Duration,
+        /// When the sleep completes, as a value of `performance.now()`.
+        ///
+        /// A timer may fire slightly before its delay has elapsed, for example
+        /// in Node.js, whose timers use a coarser clock than `performance.now()`.
+        /// The timer is then re-armed for the rest, so that the sleep never
+        /// completes early.
+        deadline: f64,
         fired: bool,
         waker: Option<Waker>,
-        timeout_id: Option<i32>,
+        timeout_id: Option<JsValue>,
         /// Timer callback, kept alive for as long as the timer may fire.
         ///
         /// It is created once and reused for every re-arming, since dropping it
@@ -80,6 +103,7 @@ mod js {
         pub(super) fn new(duration: Duration) -> Self {
             let inner = Rc::new(RefCell::new(JsSleepInner {
                 remaining: duration,
+                deadline: performance_now() + duration.as_secs_f64() * 1_000.0,
                 fired: false,
                 waker: None,
                 timeout_id: None,
@@ -95,6 +119,12 @@ mod js {
 
                     let mut guard = inner.borrow_mut();
                     guard.timeout_id = None;
+
+                    // The timer fired early: wait for the rest.
+                    let early = guard.deadline - performance_now();
+                    if guard.remaining.is_zero() && early > 0.0 {
+                        guard.remaining = Duration::from_secs_f64(early / 1_000.0);
+                    }
 
                     if guard.remaining.is_zero() {
                         guard.fired = true;
@@ -131,31 +161,7 @@ mod js {
             // so that the sleep never completes early.
             let timeout = chunk.as_nanos().div_ceil(1_000_000) as i32;
             let handler = guard.callback.as_ref().expect("callback is set").as_ref().unchecked_ref();
-            guard.timeout_id = Some(Self::register_timeout(handler, timeout));
-        }
-
-        fn register_timeout(handler: &Function, timeout: i32) -> i32 {
-            let global = js_sys::global();
-
-            if let Some(window) = global.dyn_ref::<Window>() {
-                window.set_timeout_with_callback_and_timeout_and_arguments_0(handler, timeout).unwrap()
-            } else if let Some(worker) = global.dyn_ref::<WorkerGlobalScope>() {
-                worker.set_timeout_with_callback_and_timeout_and_arguments_0(handler, timeout).unwrap()
-            } else {
-                panic!("unsupported JavaScript global: {global:?}");
-            }
-        }
-
-        fn unregister_timeout(id: i32) {
-            let global = js_sys::global();
-
-            if let Some(window) = global.dyn_ref::<Window>() {
-                window.clear_timeout_with_handle(id);
-            } else if let Some(worker) = global.dyn_ref::<WorkerGlobalScope>() {
-                worker.clear_timeout_with_handle(id);
-            } else {
-                panic!("unsupported JavaScript global: {global:?}");
-            }
+            guard.timeout_id = Some(set_timeout(handler, timeout));
         }
     }
 
@@ -178,8 +184,8 @@ mod js {
     impl Drop for JsSleep {
         fn drop(&mut self) {
             let inner = self.inner.borrow_mut();
-            if let Some(timeout_id) = inner.timeout_id {
-                Self::unregister_timeout(timeout_id);
+            if let Some(timeout_id) = &inner.timeout_id {
+                clear_timeout(timeout_id);
             }
         }
     }
@@ -294,8 +300,8 @@ mod instant {
         ops::{Add, AddAssign, Sub, SubAssign},
         time::Duration,
     };
-    use wasm_bindgen::JsCast;
-    use web_sys::{Window, WorkerGlobalScope};
+
+    use super::js::performance_now;
 
     /// A measurement of a monotonically increasing clock.
     ///
@@ -377,19 +383,6 @@ mod instant {
     impl SubAssign<Duration> for Instant {
         fn sub_assign(&mut self, duration: Duration) {
             *self = *self - duration;
-        }
-    }
-
-    /// Returns the current value of `performance.now()` in milliseconds.
-    fn performance_now() -> f64 {
-        let global = js_sys::global();
-
-        if let Some(window) = global.dyn_ref::<Window>() {
-            window.performance().expect("performance not available").now()
-        } else if let Some(worker) = global.dyn_ref::<WorkerGlobalScope>() {
-            worker.performance().expect("performance not available").now()
-        } else {
-            panic!("unsupported JavaScript global: {global:?}");
         }
     }
 }

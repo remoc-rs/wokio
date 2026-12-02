@@ -1,7 +1,7 @@
 [package]
 name = "wokio"
 version = "0.1.3"
-description = "🕸️ Tokio API for the web — async tasks and timers on browsers and web workers."
+description = "🕸️ Tokio API for the web — async tasks and timers on browsers, web workers and Node.js."
 keywords = ["tokio", "wasm", "web", "async", "browser"]
 categories = ["asynchronous", "wasm", "web-programming"]
 readme = "README.md"
@@ -35,7 +35,7 @@ tracing = "0.1.29"
 # web feature
 sync_wrapper = { version = "1.0", optional = true }
 js-sys = { version = "0.3.72", optional = true }
-web-sys = { version = "0.3.72", features = ["Window", "WorkerGlobalScope", "Performance"], optional = true }
+web-sys = { version = "0.3.72", features = ["WorkerGlobalScope"], optional = true }
 wasm-bindgen = { version = "0.2.95", optional = true }
 wasm-bindgen-futures = { version = "0.4.45", optional = true }
 

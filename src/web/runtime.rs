@@ -53,7 +53,7 @@ impl Handle {
         Ok(Self::current())
     }
 
-    /// Spawns a future onto the browser.
+    /// Spawns a future onto the JavaScript event loop.
     #[track_caller]
     pub fn spawn<F>(&self, future: F) -> JoinHandle<F::Output>
     where

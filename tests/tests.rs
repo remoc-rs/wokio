@@ -14,6 +14,20 @@ use wasm_bindgen_test::wasm_bindgen_test;
 /// Whether the web backend is in use.
 const WEB: bool = cfg!(all(target_family = "wasm", feature = "web"));
 
+/// Whether the tests run in Node.js.
+fn is_node() -> bool {
+    #[cfg(all(target_family = "wasm", feature = "web"))]
+    {
+        use wasm_bindgen::JsValue;
+        js_sys::eval("typeof process === 'object' && typeof process.versions?.node === 'string'")
+            .ok()
+            .and_then(|value| JsValue::as_bool(&value))
+            .unwrap_or(false)
+    }
+    #[cfg(not(all(target_family = "wasm", feature = "web")))]
+    false
+}
+
 #[cfg_attr(not(all(target_family = "wasm", feature = "web")), tokio::test)]
 #[cfg_attr(all(target_family = "wasm", feature = "web"), wasm_bindgen_test)]
 async fn spawn_and_join() {
@@ -194,9 +208,9 @@ async fn interval_stream_ticks() {
 #[cfg_attr(not(all(target_family = "wasm", feature = "web")), tokio::test)]
 #[cfg_attr(all(target_family = "wasm", feature = "web"), wasm_bindgen_test)]
 async fn platform_capabilities() {
-    // Web workers are required for blocking, so tests running on the main thread
-    // of a browser window must not allow it.
-    assert_eq!(task::is_blocking_allowed(), !WEB);
+    // A browser prohibits blocking the main thread of a window, where browser
+    // tests run, while Node.js allows blocking on every thread.
+    assert_eq!(task::is_blocking_allowed(), !WEB || is_node());
 
     // Threads require a target with atomics support.
     assert_eq!(task::has_threads().await, !cfg!(all(target_family = "wasm", not(target_feature = "atomics"))));

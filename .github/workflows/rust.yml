@@ -152,3 +152,43 @@ jobs:
           WASM_BINDGEN_USE_BROWSER: 1
           WASM_BINDGEN_TEST_TIMEOUT: 90
         run: cargo test --target wasm32-unknown-unknown --all-features --release --tests
+
+  test-node:
+    name: Test in Node.js
+    needs: [msrv]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v7
+
+      - name: Install target
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Determine wasm-bindgen version
+        id: wasm-bindgen
+        run: |
+          version=$(cargo metadata --format-version 1 --all-features \
+            --filter-platform wasm32-unknown-unknown |
+            jq -r '.packages[] | select(.name == "wasm-bindgen") | .version')
+          if [ -z "$version" ]; then
+            echo "could not determine wasm-bindgen version" >&2
+            exit 1
+          fi
+          echo "resolved wasm-bindgen $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install wasm-bindgen-test-runner
+        uses: baptiste0928/cargo-install@v3
+        with:
+          crate: wasm-bindgen-cli
+          # Must match the wasm-bindgen version used by the crate.
+          version: ${{ steps.wasm-bindgen.outputs.version }}
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run tests in Node.js
+        env:
+          WASM_BINDGEN_TEST_TIMEOUT: 90
+        run: cargo test --target wasm32-unknown-unknown --all-features --release --tests

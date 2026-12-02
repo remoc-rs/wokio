@@ -17,14 +17,21 @@ use super::runtime::Handle;
 #[doc(no_inline)]
 pub use tokio::task::{LocalKey, Unconstrained, futures, unconstrained, yield_now};
 
-pub use crate::ext::{AbortOnDrop, BoxFuture, JoinSetExt, MaybeSendFuture, MaybeSendFutureExt, has_threads};
-pub use crate::thread_bound::{ThreadBound, thread_bound};
+pub use crate::{
+    ext::{AbortOnDrop, BoxFuture, JoinSetExt, MaybeSendFuture, MaybeSendFutureExt, has_threads},
+    thread_bound::{ThreadBound, thread_bound},
+};
 
 /// Whether blocking the current thread is allowed.
 ///
-/// Blocking is only allowed inside a web worker; blocking the main thread of a
-/// browser window freezes the user interface and is prohibited for some
-/// operations by the browser itself.
+/// This tells whether the JavaScript runtime permits the current thread to
+/// block, for example by `Atomics.wait`. A browser prohibits blocking the main
+/// thread of a window, since that would freeze the user interface, but allows
+/// it inside a web worker. Node.js allows it on every thread, the main thread
+/// included.
+///
+/// While a thread is blocked, its JavaScript event loop does not run, so
+/// timers and promises of that thread cannot complete until it is unblocked.
 #[inline]
 pub fn is_blocking_allowed() -> bool {
     use std::cell::LazyCell;
@@ -32,10 +39,25 @@ pub fn is_blocking_allowed() -> bool {
 
     thread_local! {
         static ALLOWED: LazyCell<bool> =
-            LazyCell::new(|| js_sys::global().is_instance_of::<web_sys::WorkerGlobalScope>());
+            LazyCell::new(|| js_sys::global().is_instance_of::<web_sys::WorkerGlobalScope>() || is_node());
     }
 
     ALLOWED.with(|allowed| **allowed)
+}
+
+/// Whether the JavaScript runtime is Node.js, by `process.versions.node`.
+fn is_node() -> bool {
+    use wasm_bindgen::JsValue;
+
+    let get = |object: &JsValue, key: &str| {
+        js_sys::Reflect::get(object, &JsValue::from_str(key)).ok().filter(|value| !value.is_undefined())
+    };
+    get(&js_sys::global(), "process")
+        .filter(JsValue::is_object)
+        .and_then(|process| get(&process, "versions"))
+        .filter(JsValue::is_object)
+        .and_then(|versions| get(&versions, "node"))
+        .is_some_and(|node| node.is_string())
 }
 
 /// Task failed to execute to completion.

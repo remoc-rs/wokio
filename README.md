@@ -11,7 +11,7 @@ the same code builds and runs both natively and on WebAssembly.
 
 On native platforms every item is a direct re-export of its Tokio counterpart and
 thus has no overhead whatsoever. On WebAssembly, futures are spawned as
-JavaScript promises and timers use web browser timeouts, while providing 
+JavaScript promises and timers use JavaScript timeouts, while providing 
 the same `task` and `time` modules API as Tokio.
 
 The parts of Tokio that already work unmodified on WebAssembly are re-exported
@@ -35,15 +35,13 @@ The `web` feature is only honored on WebAssembly targets. On every other target 
 is Tokio and the feature has no effect whatsoever, so it is safe to enable
 unconditionally rather than per target.
 
-The web backend requires a browser-like JavaScript environment, i.e. a global
-object of type [`Window`] or [`WorkerGlobalScope`]. Server-side JavaScript
-runtimes such as Node.js are **not** supported.
+The web backend runs in any JavaScript environment that provides `setTimeout`,
+`clearTimeout` and `performance.now()` in its global scope: browser windows, web
+workers and server-side runtimes such as Node.js.
 Both `wasm32-unknown-unknown` and `wasm32-wasip1-threads` (via [rust-wasi-web])
 are supported. When the target supports threads, timers and blocking tasks are
 thread-safe.
 
-[`Window`]: https://developer.mozilla.org/en-US/docs/Web/API/Window
-[`WorkerGlobalScope`]: https://developer.mozilla.org/en-US/docs/Web/API/WorkerGlobalScope
 [rust-wasi-web]: https://github.com/rust-wasi-web
 
 ## Extensions
@@ -76,18 +74,46 @@ Wokio provides a few items that have no Tokio counterpart:
 The test suite runs against both backends.
 On native platforms use `cargo test` as usual.
 
-To run it in a JavaScript runtime environment, install
-[`wasm-bindgen-test-runner`] and [Google ChromeDriver], then use:
+To run it on WebAssembly, first add the target and install
+[`wasm-bindgen-test-runner`], which is part of `wasm-bindgen-cli`:
 
 ```text
-WASM_BINDGEN_USE_BROWSER=1 WASM_BINDGEN_TEST_TIMEOUT=90 cargo test --target wasm32-unknown-unknown --all-features --release --tests
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version <version>
 ```
 
-A proper web-compatible runtime environment is required, thus Node.js will not
-work.
+Here `<version>` must exactly match the version of the `wasm-bindgen` crate in
+`Cargo.lock`, otherwise the runner refuses to run the tests.
+The runner is already configured in `.cargo/config.toml`, so `cargo test` will use it
+automatically for the `wasm32-unknown-unknown` target.
+
+### Browser
+
+Install Google Chrome (or Chromium) and the matching version of [Google ChromeDriver].
+Make sure `chromedriver` is in your `PATH` or point the `CHROMEDRIVER` environment
+variable to it. Then run:
+
+```text
+WASM_BINDGEN_USE_BROWSER=1 WASM_BINDGEN_TEST_TIMEOUT=90 \
+    cargo test --target wasm32-unknown-unknown --all-features --release --tests
+```
+
+The browser runs headless by default. Set `NO_HEADLESS=1` to instead serve the tests
+on a local address that you can open in a browser window yourself, which is handy for
+debugging with the developer tools.
+
+### Node.js
+
+Install [Node.js] and make sure `node` is in your `PATH`. Then run:
+
+```text
+WASM_BINDGEN_TEST_TIMEOUT=90 \
+    cargo test --target wasm32-unknown-unknown --all-features --release --tests
+```
 
 [`wasm-bindgen-test-runner`]: https://github.com/wasm-bindgen/wasm-bindgen
 [Google ChromeDriver]: https://developer.chrome.com/docs/chromedriver/downloads
+[Node.js]: https://nodejs.org/
 
 ## License
 
