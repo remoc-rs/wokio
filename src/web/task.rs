@@ -195,6 +195,15 @@ impl<T> JoinHandle<T> {
             let _ = abort_tx.send(());
         }
     }
+
+    /// Checks if the task associated with this `JoinHandle` has finished.
+    ///
+    /// This also returns true if the task panicked or was aborted.
+    pub fn is_finished(&self) -> bool {
+        // The task always sends its result, even when it panics or is aborted.
+        // The result is either waiting in the channel or has already been taken.
+        !self.result_rx.is_empty() || self.result_rx.is_terminated()
+    }
 }
 
 /// Spawns a future onto the browser.

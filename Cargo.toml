@@ -29,7 +29,7 @@ task-names = ["tokio/tracing"]
 [dependencies]
 futures = { version = "0.3.31", default-features = false, features = ["std"] }
 pin-project-lite = "0.2"
-tokio = { version = "1.43", features = ["macros", "rt", "sync", "time"] }
+tokio = { version = "1.44", features = ["macros", "rt", "sync", "time"] }
 tracing = "0.1.29"
 
 # web feature
@@ -41,7 +41,7 @@ wasm-bindgen-futures = { version = "0.4.45", optional = true }
 
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
-tokio = { version = "1.43", features = ["rt-multi-thread"] }
+tokio = { version = "1.44", features = ["rt-multi-thread"] }
 
 [target.'cfg(target_family = "wasm")'.dev-dependencies]
 wasm-bindgen-test = "0.3.45"

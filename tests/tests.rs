@@ -49,6 +49,45 @@ async fn abort_task() {
     assert!(hnd.await.unwrap_err().is_cancelled());
 }
 
+/// Waits until the task of the handle has finished.
+async fn wait_finished<T>(hnd: &task::JoinHandle<T>) {
+    time::timeout(Duration::from_secs(10), async {
+        while !hnd.is_finished() {
+            time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("task did not finish");
+}
+
+#[cfg_attr(not(all(target_family = "wasm", feature = "web")), tokio::test)]
+#[cfg_attr(all(target_family = "wasm", feature = "web"), wasm_bindgen_test)]
+async fn join_handle_is_finished() {
+    let (tx, rx) = wokio::sync::oneshot::channel::<()>();
+    let mut hnd = task::spawn(async move { rx.await.unwrap() });
+    time::sleep(Duration::from_millis(10)).await;
+    assert!(!hnd.is_finished());
+
+    tx.send(()).unwrap();
+    wait_finished(&hnd).await;
+    assert!(hnd.is_finished());
+
+    // Remains finished after the result has been taken.
+    (&mut hnd).await.unwrap();
+    assert!(hnd.is_finished());
+}
+
+#[cfg_attr(not(all(target_family = "wasm", feature = "web")), tokio::test)]
+#[cfg_attr(all(target_family = "wasm", feature = "web"), wasm_bindgen_test)]
+async fn join_handle_is_finished_after_abort() {
+    let hnd = task::spawn(std::future::pending::<()>());
+    assert!(!hnd.is_finished());
+
+    hnd.abort();
+    wait_finished(&hnd).await;
+    assert!(hnd.await.unwrap_err().is_cancelled());
+}
+
 #[cfg_attr(not(all(target_family = "wasm", feature = "web")), tokio::test)]
 #[cfg_attr(all(target_family = "wasm", feature = "web"), wasm_bindgen_test)]
 async fn sleep_elapses() {
